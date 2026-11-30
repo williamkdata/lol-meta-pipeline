@@ -179,14 +179,22 @@ def test_chaque_collecte_pointe_vers_un_script_qui_existe():
 
 
 def test_les_collectes_du_dag_sont_toutes_la():
-    # Les memes 5 collectes que le DAG lol_daily.
+    # Les 5 collectes du DAG lol_daily, plus les effets d'objets (30/11/2026,
+    # seulement dans le cloud : le DAG local est arrete depuis le 25/11).
     assert {etape.nom for etape in COLLECTES} == {
         "ingest_ddragon",
         "ingest_oracles_elixir",
         "ingest_ladder",
         "ingest_kits",
         "ingest_item_stats",
+        "ingest_item_effects",
     }
+
+
+def test_les_effets_d_objets_suivent_les_stats_d_objets():
+    # Le meme fichier du jeu, juste apres (CommunityDragon le sert encore chaud).
+    noms = [etape.nom for etape in COLLECTES]
+    assert noms.index("ingest_item_effects") == noms.index("ingest_item_stats") + 1
 
 
 def test_oracles_elixir_passe_en_dernier():

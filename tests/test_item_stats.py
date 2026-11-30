@@ -1,6 +1,4 @@
-from google.api_core.exceptions import NotFound
-
-from fakes import FakeBigQuery, FakeHttp, FakeQueryJob, FakeResponse
+from fakes import BigQueryParTable, FakeBigQuery, FakeHttp, FakeResponse
 from item_stats import (
     ITEM_GROUPS_SCHEMA,
     ITEM_GROUPS_TABLE,
@@ -143,23 +141,6 @@ def test_item_stats_url_uses_the_patch_folder():
     assert item_stats_url("16.22") == (
         "https://raw.communitydragon.org/16.22/game/items.cdtb.bin.json"
     )
-
-
-class BigQueryParTable(FakeBigQuery):
-    """Un faux BigQuery qui repond SELON LA TABLE interrogee (le faux commun
-    repond la meme chose a toutes les requetes) : {table: patches en base}.
-    Une table absente du dictionnaire n'existe pas encore."""
-
-    def __init__(self, patches_par_table):
-        super().__init__()
-        self._par_table = patches_par_table
-
-    def query(self, sql):
-        self.requetes.append(sql)
-        for table, patches in self._par_table.items():
-            if f"`{table}`" in sql:
-                return FakeQueryJob([{"patch": p} for p in patches])
-        raise NotFound("table absente")
 
 
 def serveur_objets(fichier_16_22):

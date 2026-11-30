@@ -41,6 +41,8 @@ COLLECTES = [
     Etape("ingest_ddragon", [sys.executable, "ingestion/ddragon.py"]),
     Etape("ingest_kits", [sys.executable, "ingestion/kits.py"]),
     Etape("ingest_item_stats", [sys.executable, "ingestion/item_stats.py"]),
+    # Les effets des objets (30/11/2026) : le meme fichier du jeu, juste apres.
+    Etape("ingest_item_effects", [sys.executable, "ingestion/item_effects.py"]),
     # Arrete au-dela de 2 h, comme dans le DAG (~52 min un jour normal).
     Etape("ingest_ladder", [sys.executable, "ingestion/ladder.py"], delai_max_s=7200),
     # Google Drive peut refuser un fichier tres demande pendant des heures :

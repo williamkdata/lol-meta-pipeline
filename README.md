@@ -156,6 +156,12 @@ Additionner des stats ne suffit pas : un objet a des effets, et un champion n'a 
 
 Reste à faire pour l'étape 2 : les anciennes « valeurs d'effet » (5 formules), les sorts à plusieurs coups et sur la durée, puis les effets des objets.
 
+**Étape 3, commencée (30/11) : les effets des objets, lus automatiquement** (pas de catalogue écrit à la main : décision de William, 09/11). Source : le même fichier des objets du jeu que pour leurs stats, et les **textes officiels de Riot** (infobulles), via CommunityDragon. Mesuré au 16.23 sur les 105 objets terminés : **357 nombres d'effets cités par les infobulles, 343 retrouvés (96 %)** dans les valeurs, les formules ou l'ancienne forme `mEffectAmount`.
+- **Cinq tables brutes** (`ingestion/item_effects.py`, chargées chaque jour, rattrapage des patches table par table) : les **valeurs** des effets (4 570 au 16.23 ; celles des autres modes, ARAM ou Arena, écartées ; une valeur sans nombre gardée vide, pas de zéro inventé) ; les **formules** et leurs **morceaux** (801 et 2 090, même lecture que les sorts : un type de morceau jamais vu est gardé, comme les paliers de niveau du Kraken) ; les **nombres des infobulles** (5 287, avec leur balise : dégâts, bouclier…) ; les **étiquettes** (677 : la catégorie écrite par Riot, « Dueling », « Anti-Armor » ; le groupe unique, « Fatality », ou semi-unique, « Manaflow »).
+- **Des noms codés retrouvés** : le bouclier d'Éclipse s'appelle `{d02ea590}` dans le fichier ; c'est l'empreinte FNV-1a de « shieldsplit », le nom que lui donne l'infobulle. Chaque objet a son annuaire (empreinte → nom connu) ; un code inconnu reste tel quel partout, et les liens entre formules tiennent. Au 16.23 : 0 valeur citée encore codée ; les formules restées codées ne sont citées par aucune infobulle (calculs internes).
+- **Sans le texte du jeu, rien n'est chargé pour le patch** (repris le lendemain) : sinon les formules partiraient avec leurs noms codés pour toujours.
+- Reste : dbt (staging, alerte « un nombre d'effet sans valeur ni formule »), le vocabulaire des déclencheurs (« 2 coups en X s », « chaque 3e attaque »…, alerte sur un déclencheur inconnu), puis les effets dans le simulateur.
+
 ## Prédire un patch avant sa sortie : le PBE
 
 Le bulletin juge le moteur théorique **après** un patch. Le PBE, le serveur de test de Riot, permet de prédire **avant** : le patch suivant y est testé environ deux semaines, et CommunityDragon publie ses fichiers dans un dossier `pbe`.
@@ -308,7 +314,7 @@ Volume par partie du ladder, mesuré sur le premier run réel : ~70 Ko dans BigQ
 ```
 ingestion/        Data Dragon, Oracle's Elixir, client Riot (limiteur), collecteur du ladder,
                   kits des champions (formules des sorts, fiche des stats, texte du jeu)
-                  et stats des objets (CommunityDragon) ; quotidien.py (le chef
+                  stats et effets des objets (CommunityDragon) ; quotidien.py (le chef
                   d'orchestre du job) ; identite.py ; pbe.py (aperçu du PBE)
 infra/terraform/  bucket, datasets, compte de service, IAM minimal ; job.tf (job Cloud
                   Run, réveil, étagère d'images, coffre de la clé) ; alerte.tf

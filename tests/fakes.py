@@ -186,3 +186,22 @@ class FakeOllama:
         # moment de l'appel, alors que la liste continue de grandir ensuite.
         self.envois.append((url, copy.deepcopy(json)))
         return FakeResponse({"message": self._messages.pop(0)}, self._status_code)
+
+
+class BigQueryParTable(FakeBigQuery):
+    """Un faux BigQuery qui repond SELON LA TABLE interrogee (le faux commun
+    repond la meme chose a toutes les requetes) : {table: patches en base}.
+    Une table absente du dictionnaire n'existe pas encore."""
+
+    def __init__(self, patches_par_table):
+        super().__init__()
+        self._par_table = patches_par_table
+
+    def query(self, sql):
+        self.requetes.append(sql)
+        for table, patches in self._par_table.items():
+            if f"`{table}`" in sql:
+                return FakeQueryJob([{"patch": p} for p in patches])
+        from google.api_core.exceptions import NotFound
+
+        raise NotFound("table absente")
