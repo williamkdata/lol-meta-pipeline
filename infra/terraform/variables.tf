@@ -53,14 +53,15 @@ variable "alerte_courriel" {
 # des objets des familles de builds). 7 : 26/11/2026 (commit ca3819b :
 # infobulles, renvois suivis et nombres qualifies). 8 : 30/11/2026 (commit
 # b59d766 : collecte des effets d'objets). 9 : 03/12/2026 (commit 2757e9d :
-# texte de chaque effet d'objet, 6e table). Revenir en arriere : remettre
+# texte de chaque effet d'objet, 6e table). 10 : 03/12/2026 (commit
+# a7a911f : vocabulaire des declencheurs). Revenir en arriere : remettre
 # l'ancienne valeur et apply. L'etagere garde les 3 dernieres images : la 1
 # est sortie avec la 4, la 2 avec la 5, la 3 avec la 6, la 4 avec la 7, la 5
-# avec la 8, la 6 sort avec la 9.
+# avec la 8, la 6 avec la 9, la 7 sort avec la 10.
 variable "job_image_tag" {
   description = "La version de l'image du job a lancer (etiquette sur l'etagere lol-job)."
   type        = string
-  default     = "9"
+  default     = "10"
 }
 
 variable "ladder_retention_days" {
