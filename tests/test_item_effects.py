@@ -6,6 +6,7 @@ import json
 from item_effects import (
     flatten_item_data_values,
     flatten_item_formulas,
+    item_effect_texts,
     item_tooltip_rows,
 )
 
@@ -311,7 +312,7 @@ INFOBULLE_COUPERET = (
     "<subtitleLeft>{{ Item_BriefIcon_@ItemActiveness@ }}Anti-Armor</subtitleLeft>"
     "<subtitleRight>Unique: Fatality</subtitleRight>"
     "<mainText><attention>@FlatPhysicalDamageMod@</attention> Attack Damage<br>"
-    "{{Item_3071_Carve}}</mainText>"
+    "<passive>Carve</passive><br>{{Item_3071_Carve}}</mainText>"
 )
 TEXTES_COUPERET = {
     "generatedtip_item_3071_tooltipshop": INFOBULLE_COUPERET,
@@ -345,6 +346,25 @@ def etiquettes(textes, fichier=COUPERET):
         (ligne["item_id"], ligne["label_type"], ligne["label"])
         for ligne in item_tooltip_rows("16.23", fichier, textes)["labels"]
     }
+
+
+def test_chaque_effet_de_l_infobulle_depliee_est_une_ligne():
+    # La phrase du passif est dans un texte nomme : elle n'apparait qu'une
+    # fois l'infobulle depliee.
+    assert item_tooltip_rows("16.23", COUPERET, TEXTES_COUPERET)["texts"] == [
+        {
+            "patch": "16.23",
+            "item_id": 3071,
+            "effect_index": 1,
+            "kind": "passive",
+            "effect_name": "Carve",
+            "cooldown_name": None,
+            "text": (
+                "reduces the target's Armor by @ShredPerStack*100@% for"
+                " @DebuffDuration@ seconds."
+            ),
+        }
+    ]
 
 
 def test_la_categorie_de_riot_et_le_groupe_unique():
@@ -387,11 +407,9 @@ def test_un_sous_titre_vide_ne_donne_pas_de_groupe():
 
 
 def test_sans_texte_du_jeu_ou_sans_infobulle_rien():
-    assert item_tooltip_rows("16.23", COUPERET, None) == {"tooltips": [], "labels": []}
-    assert item_tooltip_rows("16.23", {"Items/1001": {}}, TEXTES_COUPERET) == {
-        "tooltips": [],
-        "labels": [],
-    }
+    rien = {"tooltips": [], "labels": [], "texts": []}
+    assert item_tooltip_rows("16.23", COUPERET, None) == rien
+    assert item_tooltip_rows("16.23", {"Items/1001": {}}, TEXTES_COUPERET) == rien
 
 
 def test_seules_les_entrees_items_numero_sont_lues():
@@ -444,7 +462,7 @@ def deja_en_base(*tables):
     return BigQueryParTable({ITEM_EFFECT_TABLES[t]: ["16.23"] for t in tables})
 
 
-def test_tout_manque_les_cinq_tables_sont_chargees_un_telechargement_chacun():
+def test_tout_manque_les_six_tables_sont_chargees_un_telechargement_chacun():
     http = serveur()
     client = deja_en_base()
 
@@ -452,7 +470,7 @@ def test_tout_manque_les_cinq_tables_sont_chargees_un_telechargement_chacun():
 
     assert [destination for _, destination, _ in client.appels] == [
         ITEM_EFFECT_TABLES[t]
-        for t in ("values", "formulas", "parts", "tooltips", "labels")
+        for t in ("values", "formulas", "parts", "tooltips", "labels", "texts")
     ]
     assert [url for url, _ in http.appels] == [
         item_stats_url("16.23"),
@@ -469,7 +487,7 @@ def test_tout_manque_les_cinq_tables_sont_chargees_un_telechargement_chacun():
 
 
 def test_une_table_ajoutee_plus_tard_remplit_ses_seuls_patches():
-    client = deja_en_base("values", "formulas", "parts", "labels")
+    client = deja_en_base("values", "formulas", "parts", "labels", "texts")
 
     bilans = load_item_effects_season(["16.23.1"], serveur(), client)
 
@@ -479,10 +497,26 @@ def test_une_table_ajoutee_plus_tard_remplit_ses_seuls_patches():
     assert bilans == [{"patch": "16.23", "tooltips": len(rows)}]
 
 
+def test_le_texte_des_effets_ajoute_apres_les_autres_tables():
+    # Le cas du premier run avec l'image 9 : les cinq tables ont deja la
+    # saison, seule la nouvelle se remplit, avec le texte du jeu.
+    http = serveur()
+    client = deja_en_base("values", "formulas", "parts", "tooltips", "labels")
+
+    bilans = load_item_effects_season(["16.23.1"], http, client)
+
+    [(rows, destination, config)] = client.appels
+    assert destination == "lol-meta-pipeline.lol_raw.item_effect_texts"
+    assert config.schema == ITEM_EFFECT_SCHEMAS["texts"]
+    assert game_texts_url("16.23") in [url for url, _ in http.appels]
+    assert [(r["item_id"], r["effect_name"]) for r in rows] == [(3071, "Carve")]
+    assert bilans == [{"patch": "16.23", "texts": 1}]
+
+
 def test_seules_les_valeurs_manquent_le_texte_du_jeu_n_est_pas_telecharge():
     # 32 Mo epargnes : les valeurs n'en ont pas besoin.
     http = serveur()
-    client = deja_en_base("formulas", "parts", "tooltips", "labels")
+    client = deja_en_base("formulas", "parts", "tooltips", "labels", "texts")
 
     load_item_effects_season(["16.23.1"], http, client)
 
@@ -526,7 +560,7 @@ def test_chaque_colonne_fabriquee_est_dans_le_schema_de_sa_table():
 
     load_item_effects_season(["16.23.1"], serveur(), client)
 
-    assert len(client.appels) == 5
+    assert len(client.appels) == 6
     for rows, destination, config in client.appels:
         colonnes = {champ.name for champ in config.schema}
         for ligne in rows:
@@ -550,3 +584,185 @@ def test_seules_les_formules_manquent_le_texte_du_jeu_est_telecharge():
         rows for rows, dest, _ in client.appels if dest.endswith("formulas")
     )
     assert [f["calc_name"] for f in formules] == ["shieldsplit"]
+
+
+# --- Le texte de chaque effet (01/12/2026) : vraies infobulles du 16.23 ---
+
+KRAKEN = (
+    "<mainText><stats><attention>%i:scaleAD% @FlatPhysicalDamageMod@</attention>"
+    " Attack Damage</stats><section><passive>Bring It Down</passive><br>Every third"
+    " Attack deals <physicalDamage>@DamageAmount@ bonus physical damage"
+    "</physicalDamage>"
+    " %i:OnHit% <OnHit>On-Hit</OnHit>.</section><section></section></mainText>"
+)
+
+
+def test_un_effet_passif_son_nom_et_sa_phrase_nettoyee():
+    assert item_effect_texts(KRAKEN) == [
+        {
+            "effect_index": 1,
+            "kind": "passive",
+            "effect_name": "Bring It Down",
+            "cooldown_name": None,
+            # Balises et icones retirees ; les @noms@ des nombres restent.
+            "text": (
+                "Every third Attack deals @DamageAmount@ bonus physical damage On-Hit."
+            ),
+        }
+    ]
+
+
+def test_deux_effets_dans_la_meme_section_et_le_temps_de_recharge():
+    archange = (
+        "<section><passive>Awe</passive><br>Gain Ability Power equal to"
+        " <scaleMana>@APFromMana*100@% bonus Mana.</scaleMana><br><br>"
+        "<passive>Manaflow</passive> %i:cooldown% (@ManaChargeAmmoCD@s, max"
+        " @ManaChargeMaxAmmo@ charges)<br>Landing Abilities grants"
+        " <scaleMana>@ManaPerCharge@ max Mana</scaleMana>.<br>Transforms into"
+        " <rarityLegendary>Seraph's Embrace</rarityLegendary>.</section>"
+    )
+    effets = item_effect_texts(archange)
+    assert [(e["effect_index"], e["effect_name"]) for e in effets] == [
+        (1, "Awe"),
+        (2, "Manaflow"),
+    ]
+    assert (
+        effets[0]["text"] == "Gain Ability Power equal to @APFromMana*100@% bonus Mana."
+    )
+    # Le premier nom cite dans l'en-tete, en minuscules (comme les nombres).
+    assert effets[1]["cooldown_name"] == "manachargeammocd"
+    # Le <br> au milieu de la phrase devient une espace.
+    assert effets[1]["text"] == (
+        "Landing Abilities grants @ManaPerCharge@ max Mana."
+        " Transforms into Seraph's Embrace."
+    )
+
+
+def test_un_nom_d_effet_cite_dans_une_phrase_n_ouvre_pas_un_effet():
+    # Death's Dance : "cleanse <passive>Ignore Pain's</passive> remaining..."
+    danse = (
+        "<section><passive>Ignore Pain</passive><br>"
+        "{{ Item_Range_Mod_@ChampRange@_Dynamic }} of damage taken is dealt to you"
+        " instead.<br><br><passive>Defy</passive><br>When a champion dies, cleanse"
+        " <passive>Ignore Pain's</passive> remaining damage.</section>"
+    )
+    effets = item_effect_texts(danse)
+    assert [e["effect_name"] for e in effets] == ["Ignore Pain", "Defy"]
+    assert effets[0]["text"].startswith(
+        "{{ Item_Range_Mod_@ChampRange@_Dynamic }} of damage"
+    )
+    assert (
+        effets[1]["text"]
+        == "When a champion dies, cleanse Ignore Pain's remaining damage."
+    )
+
+
+def test_un_actif_et_un_passif_dans_deux_sections():
+    # Stridebreaker : passif dans une section, actif (icone) dans la suivante.
+    briseur = (
+        "<section><passive>Cleave</passive><br>Attacks deal damage.</section>"
+        "<section>%i:activeEffect% <active>Breaking Shockwave</active> %i:cooldown%"
+        " (@Cooldown@s)<br>Deal damage.<br>Gain Move Speed.</section>"
+        "<section><flavorText>Un vieux marteau.</flavorText></section>"
+    )
+    # La phrase s'arrete a la fin de sa section : le texte d'ambiance n'y entre pas.
+    assert item_effect_texts(briseur) == [
+        {
+            "effect_index": 1,
+            "kind": "passive",
+            "effect_name": "Cleave",
+            "cooldown_name": None,
+            "text": "Attacks deal damage.",
+        },
+        {
+            "effect_index": 2,
+            "kind": "active",
+            "effect_name": "Breaking Shockwave",
+            "cooldown_name": "cooldown",
+            "text": "Deal damage. Gain Move Speed.",
+        },
+    ]
+
+
+def test_un_en_tete_sans_phrase_se_fond_dans_l_effet_suivant():
+    # Hextech Gunblade : "ACTIVE" (avec le temps de recharge) puis le vrai nom.
+    pistolame = (
+        "<section>%i:activeEffect% <active>ACTIVE</active> %i:cooldown%"
+        " (@Cooldown@s)<br>"
+        "<active>Lightning Bolt</active><br>Shocks the target enemy champion.</section>"
+    )
+    assert item_effect_texts(pistolame) == [
+        {
+            "effect_index": 1,
+            "kind": "active",
+            "effect_name": "Lightning Bolt",
+            "cooldown_name": "cooldown",
+            "text": "Shocks the target enemy champion.",
+        }
+    ]
+
+
+def test_un_objet_sans_effet_ou_sans_infobulle():
+    # Infinity Edge : des stats, aucun passif.
+    lame = (
+        "<section><attention>@FlatCritChanceMod*100@%</attention> Crit</section>"
+        "<section></section>"
+    )
+    assert item_effect_texts(lame) == []
+    assert item_effect_texts("") == []
+
+
+def test_un_nom_d_effet_cite_puis_un_saut_de_ligne_n_ouvre_pas_un_effet():
+    # Horizon Focus : "... Revealed by <passive>Hypershot</passive>.<br><br>" :
+    # un point entre le nom et le saut de ligne, donc pas un en-tete.
+    horizon = (
+        "<section><passive>Hypershot</passive><br>Reveals them. Deal more damage to"
+        " enemies Revealed by <passive>Hypershot</passive>.<br><br>"
+        "<passive>Focus</passive>"
+        " %i:cooldown% (@Cooldown@s)<br>When <passive>Hypershot</passive> is triggered,"
+        " Reveal all other enemy champions.</section>"
+    )
+    effets = item_effect_texts(horizon)
+    assert [e["effect_name"] for e in effets] == ["Hypershot", "Focus"]
+    assert effets[0]["text"] == (
+        "Reveals them. Deal more damage to enemies Revealed by Hypershot."
+    )
+
+
+def test_des_mots_apres_la_parenthese_du_temps_de_recharge():
+    # Sundered Sky : "(@Cooldown@s) per target" : un temps de recharge par cible.
+    ciel = (
+        "<section><passive>Lightshield Strike</passive> %i:cooldown% (@Cooldown@s) per"
+        " target<br>Your first Attack against a champion Critically Strikes.</section>"
+    )
+    assert item_effect_texts(ciel) == [
+        {
+            "effect_index": 1,
+            "kind": "passive",
+            "effect_name": "Lightshield Strike",
+            "cooldown_name": "cooldown",
+            "text": "Your first Attack against a champion Critically Strikes.",
+        }
+    ]
+
+
+def test_un_nom_cite_suivi_d_une_parenthese_puis_d_une_fin_de_phrase():
+    # Cas fabrique (pas vu au 16.23) : apres la parenthese, une phrase qui se
+    # termine par un point : c'est du texte, pas un temps de recharge.
+    texte = (
+        "<section><passive>Spellblade</passive><br>Your next Attack deals damage.<br>"
+        "Refreshes <passive>Spellblade</passive> (once per cast) on kill.<br>"
+        "Gain Move Speed.</section>"
+    )
+    assert item_effect_texts(texte) == [
+        {
+            "effect_index": 1,
+            "kind": "passive",
+            "effect_name": "Spellblade",
+            "cooldown_name": None,
+            "text": (
+                "Your next Attack deals damage. Refreshes Spellblade (once per cast)"
+                " on kill. Gain Move Speed."
+            ),
+        }
+    ]

@@ -180,6 +180,25 @@ models:
               arguments:
                 values: [flat, target_max_hp, target_missing_hp, target_current_hp, other]
 
+  - name: int_item__effect_numbers
+    description: >
+      Chaque nombre de l'infobulle d'un objet, avec d'ou il vient (30/11/2026) :
+      valeur ou formule de l'objet, stat, mot generique, nombre calcule par le
+      jeu (f1...), ou introuvable. Le pont entre le texte lu par le joueur et
+      les chiffres du simulateur. Garde-fou :
+      tests/assert_item_effect_numbers_are_found.sql.
+    columns:
+      - name: source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [valeur, formule, stat, generique, calcule, introuvable]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [patch_key, item_id, name, tag]
+
 unit_tests:
   # L'ordre du build et l'achat annule : Jinx achete la Lame d'infini (3031),
   # l'annule 10 s plus tard, achete Collector (6676), puis rachete la Lame.

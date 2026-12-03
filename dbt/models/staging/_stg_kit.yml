@@ -56,6 +56,48 @@ models:
           arguments:
             combination_of_columns: [patch_key, item_id, stat]
 
+  # Les effets des objets (30/11/2026).
+  - name: stg_item__values
+    description: Une valeur d'effet par patch, objet et nom (valeurs par defaut).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [patch_key, item_id, name_key]
+
+  - name: stg_item__formulas
+    description: Une formule d'effet par patch, objet et nom (JSON canonique).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [patch_key, item_id, name_key]
+
+  - name: stg_item__parts
+    description: Un morceau de formule d'effet par patch, objet, formule et position.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [patch_key, item_id, calc_name, part_path]
+
+  - name: stg_item__tooltips
+    description: Un nombre d'infobulle par patch, objet, nom et balise.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [patch_key, item_id, name, tag]
+
+  - name: stg_item__labels
+    description: Une etiquette de Riot (categorie, groupe unique) par patch et objet.
+    columns:
+      - name: label_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [categorie, unique, semi_unique, autre]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [patch_key, item_id, label_type, label]
+
   - name: stg_item_groups
     description: >
       Un groupe par patch et par objet (19/11/2026). max_ownable : combien

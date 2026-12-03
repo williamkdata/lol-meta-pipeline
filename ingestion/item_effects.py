@@ -28,7 +28,8 @@ from tooltips import tooltip_number_tags, unfold_tooltip_references
 
 journal = logging.getLogger(__name__)
 
-# Les cinq tables brutes des effets (30/11/2026), dans l'ordre de chargement.
+# Les tables brutes des effets (30/11/2026 ; texts le 03/12), dans l'ordre de
+# chargement.
 _RAW = "lol-meta-pipeline.lol_raw"
 ITEM_EFFECT_TABLES = {
     "values": f"{_RAW}.item_data_values",
@@ -36,6 +37,7 @@ ITEM_EFFECT_TABLES = {
     "parts": f"{_RAW}.item_formula_parts",
     "tooltips": f"{_RAW}.item_tooltips",
     "labels": f"{_RAW}.item_labels",
+    "texts": f"{_RAW}.item_effect_texts",
 }
 
 
@@ -75,10 +77,21 @@ ITEM_EFFECT_SCHEMAS = {
         _champ("label_type", "STRING", "REQUIRED"),
         _champ("label", "STRING", "REQUIRED"),
     ],
+    # Le texte de chaque effet (item_effect_texts) : la matiere des declencheurs.
+    "texts": [
+        *_OBJET,
+        _champ("effect_index", "INTEGER", "REQUIRED"),
+        # passive ou active.
+        _champ("kind", "STRING", "REQUIRED"),
+        _champ("effect_name", "STRING", "REQUIRED"),
+        # Vide : l'effet n'a pas de temps de recharge.
+        _champ("cooldown_name", "STRING"),
+        _champ("text", "STRING", "REQUIRED"),
+    ],
 }
 # Les tables qui ont besoin du texte du jeu (32 Mo) : les formules aussi, pour
 # retrouver les noms codes.
-BESOIN_DU_TEXTE = {"formulas", "parts", "tooltips", "labels"}
+BESOIN_DU_TEXTE = {"formulas", "parts", "tooltips", "labels", "texts"}
 
 
 def flatten_item_data_values(patch: str, fichier: dict) -> list[dict]:
@@ -175,6 +188,68 @@ def flatten_item_formulas(
     return lignes
 
 
+# L'en-tete d'un effet : <passive>Nom</passive> ou <active>Nom</active>, suivi
+# seulement d'espaces, d'icones (%i:cooldown%) et d'une parenthese (le temps de
+# recharge, parfois suivi de mots sans point : "(@Cooldown@s) per target",
+# Sundered Sky), puis d'un <br>. Un nom d'effet cite au milieu d'une phrase
+# ("... Revealed by <passive>Hypershot</passive>.<br>") est suivi d'autre
+# chose : il n'ouvre pas d'effet. Le nom ne contient aucune balise : sinon,
+# depuis un nom cite, la lecture traverserait jusqu'au </passive> de l'effet
+# suivant (Horizon Focus : "Hypershot. Focus", vu par les tests le 01/12).
+_EN_TETE_EFFET = re.compile(
+    r"<(passive|active)>([^<]*)</\1>((?:\s|%i:\w+%|\([^()<]*\)[^<.()]*)*)<br\s*/?>"
+)
+_PREMIER_NOMBRE = re.compile(r"@(\w+)")
+_ICONE = re.compile(r"%i:\w+%")
+_BALISE = re.compile(r"<[^>]+>")
+_SAUT_DE_LIGNE = re.compile(r"<br\s*/?>")
+
+
+def _phrase_nettoyee(morceau: str) -> str:
+    """Le texte lisible d'un morceau d'infobulle : sauts de ligne en espaces,
+    balises et icones retirees, espaces en trop resserrees. Les @noms@ des
+    nombres et les renvois restent : ils relient la phrase a ses nombres."""
+    morceau = _SAUT_DE_LIGNE.sub(" ", morceau)
+    morceau = _BALISE.sub("", morceau)
+    morceau = _ICONE.sub("", morceau)
+    return " ".join(morceau.split())
+
+
+def item_effect_texts(texte: str) -> list[dict]:
+    """Les effets d'une infobulle d'objet (depliee), dans l'ordre : leur genre
+    (passive, active), leur nom, le nom du nombre de leur temps de recharge
+    (en minuscules, comme les nombres ; None sans recharge) et leur phrase.
+
+    La phrase va de l'en-tete jusqu'a l'en-tete suivant ou la fin de la
+    section. Un en-tete sans phrase (Hextech Gunblade : "ACTIVE", puis le vrai
+    nom) se fond dans l'effet suivant, qui herite de son temps de recharge.
+    Mesure du 01/12 (16.23, 105 objets termines) : 146 effets.
+    """
+    en_tetes = list(_EN_TETE_EFFET.finditer(texte))
+    effets = []
+    recharge_en_attente = None
+    for rang, en_tete in enumerate(en_tetes):
+        suivant = en_tetes[rang + 1].start() if rang + 1 < len(en_tetes) else len(texte)
+        corps = texte[en_tete.end() : suivant].split("</section>")[0]
+        nombre = _PREMIER_NOMBRE.search(en_tete.group(3))
+        recharge = nombre.group(1).lower() if nombre else recharge_en_attente
+        phrase = _phrase_nettoyee(corps)
+        if not phrase:
+            recharge_en_attente = recharge
+            continue
+        recharge_en_attente = None
+        effets.append(
+            {
+                "effect_index": len(effets) + 1,
+                "kind": en_tete.group(1),
+                "effect_name": _phrase_nettoyee(en_tete.group(2)),
+                "cooldown_name": recharge,
+                "text": phrase,
+            }
+        )
+    return effets
+
+
 # Le sous-titre de droite de l'infobulle : le groupe unique ("Unique: Fatality").
 # .*? : le plus court possible (s'arrete a la premiere fermeture).
 _SOUS_TITRE_DROIT = re.compile(r"<subtitleRight>(.*?)</subtitleRight>", re.DOTALL)
@@ -183,11 +258,12 @@ _GROUPE = re.compile(r"^(Semi-)?Unique:\s*(.+)$")
 
 
 def item_tooltip_rows(patch: str, fichier: dict, textes: dict | None) -> dict:
-    """L'infobulle de chaque objet (texte du jeu), en deux listes :
+    """L'infobulle de chaque objet (texte du jeu), en trois listes :
     tooltips (chaque nombre de l'infobulle depliee, avec sa balise et les mots
-    qui le suivent : stats comprises, le tri se fait dans dbt) et labels (les
+    qui le suivent : stats comprises, le tri se fait dans dbt), labels (les
     etiquettes de l'objet : sa categorie ecrite par Riot, "Dueling", cle
-    ..._brief ; son groupe unique, "Unique: Fatality", sous-titre de droite).
+    ..._brief ; son groupe unique, "Unique: Fatality", sous-titre de droite) et
+    texts (chaque effet, sa phrase : item_effect_texts, 03/12/2026).
 
     label_type : categorie, unique, semi_unique, ou autre (un sous-titre jamais
     vu, garde tel quel plutot que perdu). Mesure du 30/11 (16.23, 105 objets
@@ -195,7 +271,7 @@ def item_tooltip_rows(patch: str, fichier: dict, textes: dict | None) -> dict:
     sous-titres de droite, tous "Unique:" ou "Semi-Unique:", un avec deux
     groupes. Sans texte du jeu ou sans infobulle : rien.
     """
-    lignes = {"tooltips": [], "labels": []}
+    lignes = {"tooltips": [], "labels": [], "texts": []}
     for cle, objet in fichier.items():
         numero = cle.removeprefix("Items/")
         if not cle.startswith("Items/") or not numero.isdigit():
@@ -210,6 +286,9 @@ def item_tooltip_rows(patch: str, fichier: dict, textes: dict | None) -> dict:
             # Le sort nomme (nombres qualifies) n'est pas une colonne.
             nombre.pop("spell")
             lignes["tooltips"].append({**commun, **nombre})
+
+        for effet in item_effect_texts(depliee):
+            lignes["texts"].append({**commun, **effet})
 
         categorie = textes.get(f"generatedtip_item_{numero}_brief")
         if categorie:

@@ -70,6 +70,14 @@ vars:
   build_fidelity_min_rate: 0.99
   build_fidelity_min_items: 1000
 
+  # Effets des objets (30/11/2026) : part maximale des nombres d'effet des
+  # objets termines (infobulle) qui n'ont ni valeur ni formule dans le fichier
+  # du jeu. Mesure du 30/11 : 0,8 % (16.1 a 16.8), 1,7 % (16.9-16.10), 2,3 %
+  # (16.11 a 16.23 : 8 sur 354). Au-dela de 5 %,
+  # tests/assert_item_effect_numbers_are_found.sql avertit : Riot a sans doute
+  # change de format.
+  item_effect_max_missing_rate: 0.05
+
   # Niveau maximum d'un champion (simulateur). 18 en general, mais les joueurs
   # du haut (TOP) montent jusqu'a 20 : mesure du 16/11/2026 au 16.22, 1 051
   # fins de partie au niveau 19 et 933 au niveau 20, toutes en TOP. La

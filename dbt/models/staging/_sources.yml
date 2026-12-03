@@ -51,6 +51,31 @@ sources:
           retrouve un nom, le groupe porte son empreinte FNV-1a
           ({321e09b4} = PrismaticTankItems jusqu'au 16.19).
 
+      # Les effets des objets (ingestion/item_effects.py, 30/11/2026, image 8) :
+      # meme fichier du jeu que item_stats, plus le texte du jeu. Rattrapage
+      # des 23 patches au run du 30/11.
+      - name: item_data_values
+        description: >
+          Les valeurs des effets de chaque objet (mDataValues, et mEffectAmount
+          sous les noms Effect1Amount...), valeurs par defaut seulement (les
+          autres modes sont ecartes). value vide : la valeur existe sans nombre.
+      - name: item_formulas
+        description: >
+          Une formule d'effet par patch, objet et nom (JSON canonique). Nom pas
+          retrouve : son empreinte FNV-1a entre accolades.
+      - name: item_formula_parts
+        description: Les morceaux des formules d'effets, memes colonnes que kit_formula_parts.
+      - name: item_tooltips
+        description: >
+          Les nombres de l'infobulle de boutique de chaque objet (texte du jeu),
+          name en minuscules, avec la balise la plus proche et les mots qui
+          suivent.
+      - name: item_labels
+        description: >
+          La categorie de Riot (categorie) et les groupes uniques (unique,
+          semi_unique) de chaque objet, lus dans le texte du jeu ; autre = un
+          sous-titre non reconnu.
+
       - name: kit_formulas
         description: >
           Une formule de sort par patch, champion et touche (Q, W, E, R, P),
