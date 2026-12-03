@@ -75,6 +75,11 @@ sources:
           La categorie de Riot (categorie) et les groupes uniques (unique,
           semi_unique) de chaque objet, lus dans le texte du jeu ; autre = un
           sous-titre non reconnu.
+      - name: item_effect_texts
+        description: >
+          Le texte de chaque effet d'objet (03/12/2026, image 9) : genre
+          (passive, active), nom, nom du nombre du temps de recharge, phrase
+          nettoyee. Une ligne par patch, objet et rang de l'effet.
 
       - name: kit_formulas
         description: >

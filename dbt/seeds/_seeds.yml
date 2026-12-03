@@ -142,3 +142,29 @@ seeds:
           - accepted_values:
               arguments:
                 values: [observe, prevu]
+
+  - name: item_triggers
+    description: >
+      Le vocabulaire des declencheurs des effets d'objets (03/12/2026) : une
+      mecanique generale par ligne, valable pour tous les objets (pas un
+      catalogue par objet, refuse par William le 09/11). pattern = un motif
+      (syntaxe RE2 de BigQuery) lu au debut de la phrase de l'effet, en
+      anglais comme le texte du jeu ; le premier qui colle, par
+      trigger_order, gagne : les plus precis d'abord, permanent en dernier.
+      Les actifs ne passent pas par la seed (kind = active). Mesure du
+      03/12 au 16.23 : 147 effets des 105 objets termines, tous reconnus,
+      classements relus. Comme tout dbt/, elle est copiee dans l'image :
+      la changer demande une nouvelle image.
+    config:
+      column_types:
+        trigger_order: int64
+        trigger_code: string
+        pattern: string
+        description: string
+    columns:
+      - name: trigger_order
+        data_tests: [unique, not_null]
+      - name: trigger_code
+        data_tests: [unique, not_null]
+      - name: pattern
+        data_tests: [not_null]

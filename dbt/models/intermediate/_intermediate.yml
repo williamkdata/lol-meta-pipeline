@@ -199,6 +199,20 @@ models:
           arguments:
             combination_of_columns: [patch_key, item_id, name, tag]
 
+  - name: int_item__effect_triggers
+    description: >
+      Le declencheur de chaque effet d'objet (03/12/2026) : actif, ou la
+      premiere mecanique de la seed item_triggers qui colle a la phrase du
+      passif, ou inconnu. Garde-fou :
+      tests/assert_item_effect_triggers_are_known.sql.
+    columns:
+      - name: trigger_code
+        data_tests: [not_null]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [patch_key, item_id, effect_index]
+
 unit_tests:
   # L'ordre du build et l'achat annule : Jinx achete la Lame d'infini (3031),
   # l'annule 10 s plus tard, achete Collector (6676), puis rachete la Lame.
