@@ -292,6 +292,8 @@ Volume par partie du ladder, mesuré sur le premier run réel : ~70 Ko dans BigQ
 
 **Le déploiement se fait par étiquette** : chaque image porte un numéro (`1`, `2`, `3`…), le job lance celle que nomme `job_image_tag` dans Terraform, et l'étagère garde les 3 dernières. Revenir en arrière : remettre l'ancien numéro, `terraform apply`.
 
+**La mémoire de Terraform dans le cloud (04/12/2026).** L'état de Terraform (ce qu'il a déjà créé) vivait dans un fichier sur un seul PC : un autre ordinateur, sans lui, aurait cru que rien n'existait. Il est maintenant dans un bucket Cloud Storage privé et versionné (`backend "gcs"`, `versions.tf`), avec un verrou qui empêche deux `apply` en même temps. Migration vérifiée : même fichier (56 579 octets), puis `plan` sans aucun écart (28 ressources). Coût : 57 Ko, dans les 5 Go-mois gratuits de us-central1 (page officielle de prix, lue le 04/12). Le bucket est créé à la main : il doit exister avant que Terraform démarre.
+
 ## Limites
 
 - **Le run quotidien tourne dans le cloud depuis le 18/11** ; avant, il dépendait du PC (environ 2 200 parties perdues pendant une mise en veille). Il reste des limites : un jour manqué au-delà de la fenêtre de 2 jours fait perdre des parties ; les pauses de 2 h des relances d'Oracle's Elixir sont facturées comme du temps de calcul (toujours dans le gratuit).
@@ -351,7 +353,7 @@ uv run pytest
 uv run python ingestion/ladder.py --max-joueurs 20 --max-parties 30
 ```
 
-Orchestration dans le cloud : `infra/terraform` crée le job, son réveil, l'étagère d'images, le coffre de la clé et l'alerte (sur un projet neuf, d'abord avec `-var deployer_le_job=false` : le job ne peut naître sans son image ni sa clé). L'image se fabrique et se dépose avec les deux commandes écrites en tête de `job/Dockerfile` ; la clé Riot se colle à la main dans Secret Manager.
+Orchestration dans le cloud : `infra/terraform` crée le job, son réveil, l'étagère d'images, le coffre de la clé et l'alerte (sur un projet neuf : créer d'abord le bucket de l'état, nommé dans `versions.tf`, puis `-var deployer_le_job=false` : le job ne peut naître sans son image ni sa clé). L'image se fabrique et se dépose avec les deux commandes écrites en tête de `job/Dockerfile` ; la clé Riot se colle à la main dans Secret Manager.
 
 Orchestration locale (en pause depuis le 18/11, gardée pour revenir au PC si besoin) : depuis `airflow/`, `docker compose up -d`, puis l'interface sur `http://localhost:8081`. La clé Riot est montée dans les conteneurs en lecture seule, jamais copiée.
 
