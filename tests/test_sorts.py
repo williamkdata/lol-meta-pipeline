@@ -1,6 +1,6 @@
 import pytest
 
-from sorts import evaluate_formula
+from sorts import _empreinte, evaluate_formula
 
 # Les vraies formules et valeurs par rang d'Ahri (16.22, stg_kit__formulas et
 # stg_kit__values).
@@ -737,3 +737,251 @@ def test_milio_passif_la_brulure_au_niveau_10():
     valeurs = {"BaseDamageStart": [10.0] * 6, "BaseDamageEnd": [50.0] * 6}
     valeur = evaluate_formula("BurnDamage", formules, valeurs, 1, STATS, niveau=10)
     assert valeur == pytest.approx(10 + 40 * 9 / 17 + 60)
+
+
+# --- Melee et distance (objets, 03/12/2026) ---
+# Un objet ne frappe pas aussi fort selon que le champion attaque de pres ou de
+# loin. Les fichiers du jeu l'ecrivent de deux facons (16.23, objets termines) :
+# un multiplicateur applique seulement a distance (type au nom chiffre
+# {e9a3c91d}, 65 morceaux), ou un choix entre deux formules
+# (GameCalculationConditional + IsRangedCastRequirement, 51 morceaux).
+
+# Forme reelle de 2520 AbilityDamageCalc (16.23) : 40 + 1,5 x letalite, x un
+# multiplicateur a distance. Le nom du multiplicateur est chiffre dans le
+# fichier : ici remplace par AbilityDamageRangeMod (0,5), une valeur du meme
+# objet, pour que le test soit lisible.
+DEGATS_A_DISTANCE = {
+    "AbilityDamageCalc": {
+        "__type": "{e9a3c91d}",
+        "mFormulaParts": [
+            {"__type": "NumberCalculationPart", "mNumber": 40.0},
+            {
+                "__type": "StatByCoefficientCalculationPart",
+                "mCoefficient": 1.5,
+                "mStat": 29,
+            },
+        ],
+        "mRangedMultiplier": {
+            "__type": "NamedDataValueCalculationPart",
+            "mDataValue": "AbilityDamageRangeMod",
+        },
+    }
+}
+DEGATS_A_DISTANCE_VALEURS = {"AbilityDamageRangeMod": [0.5]}
+
+# Les vraies formules de Ravenous Hydra (3074, 16.23) : ChampRange vaut 2 a
+# distance, 1 en melee.
+HYDRE = {
+    "ChampRange": {
+        "__type": "GameCalculationConditional",
+        "mConditionalCalculationRequirements": {"__type": "IsRangedCastRequirement"},
+        "mConditionalGameCalculation": "{06387172}",
+        "mDefaultGameCalculation": "{792cf56b}",
+    },
+    "{792cf56b}": {
+        "__type": "GameCalculation",
+        "mFormulaParts": [{"__type": "NumberCalculationPart", "mNumber": 1.0}],
+    },
+    "{06387172}": {
+        "__type": "GameCalculation",
+        "mFormulaParts": [{"__type": "NumberCalculationPart", "mNumber": 2.0}],
+    },
+}
+
+
+def test_le_multiplicateur_a_distance_ne_touche_pas_la_melee():
+    stats = {**STATS, "lethality": 20.0, "is_ranged": False}
+    valeur = evaluate_formula(
+        "AbilityDamageCalc", DEGATS_A_DISTANCE, DEGATS_A_DISTANCE_VALEURS, 1, stats
+    )
+    assert valeur == pytest.approx(40 + 1.5 * 20)
+
+
+def test_le_multiplicateur_a_distance_s_applique_a_distance():
+    stats = {**STATS, "lethality": 20.0, "is_ranged": True}
+    valeur = evaluate_formula(
+        "AbilityDamageCalc", DEGATS_A_DISTANCE, DEGATS_A_DISTANCE_VALEURS, 1, stats
+    )
+    assert valeur == pytest.approx((40 + 1.5 * 20) * 0.5)
+
+
+def test_le_choix_prend_la_formule_de_distance_a_distance():
+    stats = {**STATS, "is_ranged": True}
+    assert evaluate_formula("ChampRange", HYDRE, {}, 1, stats) == 2.0
+
+
+def test_le_choix_prend_la_formule_par_defaut_en_melee():
+    stats = {**STATS, "is_ranged": False}
+    assert evaluate_formula("ChampRange", HYDRE, {}, 1, stats) == 1.0
+
+
+@pytest.mark.parametrize("nom", ["ChampRange", "AbilityDamageCalc"])
+def test_melee_ou_distance_inconnu_est_une_erreur(nom):
+    formules = {**HYDRE, **DEGATS_A_DISTANCE}
+    with pytest.raises(ValueError, match="distance"):
+        evaluate_formula(nom, formules, DEGATS_A_DISTANCE_VALEURS, 1, STATS)
+
+
+def test_un_choix_sur_une_autre_condition_est_une_erreur():
+    # 2 morceaux au 16.23 : "PV de la cible sous un seuil ET allies proches".
+    formules = {
+        **HYDRE,
+        "ChampRange": {
+            **HYDRE["ChampRange"],
+            "mConditionalCalculationRequirements": {
+                "__type": "HasAllSubRequirementsCastRequirement"
+            },
+        },
+    }
+    stats = {**STATS, "is_ranged": True}
+    with pytest.raises(ValueError, match="HasAllSubRequirementsCastRequirement"):
+        evaluate_formula("ChampRange", formules, {}, 1, stats)
+
+
+# --- La stat de BASE (formule 1), 03/12/2026 ---
+# Formule de stat : 0 = totale, 2 = bonus, 1 = BASE. Les lames de sort des
+# objets (16.23) : Sheen 1,0, Trinity 2,0, Iceborn 1,5, Lich Bane 0,75 (+ 0,45
+# AP). Le wiki ecrit "100% base AD" (Sheen) et "200% base AD" (Trinity). La
+# base = la totale moins le bonus des objets.
+
+
+def lame_de_sort(morceaux):
+    return {
+        "SpellbladeDamage": {"__type": "GameCalculation", "mFormulaParts": morceaux}
+    }
+
+
+def test_sheen_100_pour_cent_de_l_ad_de_base():
+    formules = lame_de_sort(
+        [
+            {
+                "__type": "StatByCoefficientCalculationPart",
+                "mCoefficient": 1.0,
+                "mStat": 2,
+                "mStatFormula": 1,
+            }
+        ]
+    )
+    # STATS : AD totale 150, dont 50 bonus -> base 100.
+    assert evaluate_formula("SpellbladeDamage", formules, {}, 1, STATS) == 100.0
+
+
+def test_trinity_200_pour_cent_de_l_ad_de_base_par_une_valeur_nommee():
+    formules = lame_de_sort(
+        [
+            {
+                "__type": "StatByNamedDataValueCalculationPart",
+                "mDataValue": "BaseADRatio",
+                "mStat": 2,
+                "mStatFormula": 1,
+            }
+        ]
+    )
+    valeurs = {"BaseADRatio": [2.0]}
+    assert evaluate_formula("SpellbladeDamage", formules, valeurs, 1, STATS) == 200.0
+
+
+def test_lich_bane_ad_de_base_plus_ap():
+    formules = lame_de_sort(
+        [
+            {
+                "__type": "StatByCoefficientCalculationPart",
+                "mCoefficient": 0.75,
+                "mStat": 2,
+                "mStatFormula": 1,
+            },
+            {"__type": "StatByCoefficientCalculationPart", "mCoefficient": 0.45},
+        ]
+    )
+    valeur = evaluate_formula("SpellbladeDamage", formules, {}, 1, STATS)
+    assert valeur == pytest.approx(0.75 * 100 + 0.45 * 300)
+
+
+@pytest.mark.parametrize(
+    ("code", "attendu"),
+    [(2, 150 - 50), (12, 2000 - 500), (1, 120 - 40), (6, 50 - 10)],
+)
+def test_la_base_est_la_totale_moins_le_bonus(code, attendu):
+    stats = {**STATS, "armor": 120.0, "armor_bonus": 40.0, "mr": 50.0, "mr_bonus": 10.0}
+    formules = lame_de_sort(
+        [
+            {
+                "__type": "StatByCoefficientCalculationPart",
+                "mCoefficient": 1.0,
+                "mStat": code,
+                "mStatFormula": 1,
+            }
+        ]
+    )
+    assert evaluate_formula("SpellbladeDamage", formules, {}, 1, stats) == attendu
+
+
+def test_une_base_sans_sens_connu_est_une_erreur():
+    # Code 31 (Black Cleaver 3053, ChampRange, formule d'affichage) : sens
+    # inconnu, une erreur plutot qu'un chiffre.
+    formules = lame_de_sort(
+        [
+            {
+                "__type": "StatByCoefficientCalculationPart",
+                "mCoefficient": 1.0,
+                "mStat": 31,
+                "mStatFormula": 1,
+            }
+        ]
+    )
+    with pytest.raises(ValueError, match="code de stat pas encore decode"):
+        evaluate_formula("SpellbladeDamage", formules, {}, 1, STATS)
+
+
+# --- Une valeur citee sous son nom chiffre (03/12/2026) ---
+# Le fichier du jeu cite parfois une valeur sous son empreinte FNV-1a 32 bits
+# (le nom en minuscules, chiffre), alors que la valeur garde son vrai nom. Le
+# brut reste fidele a la source : c'est le calcul qui retrouve le nom. 16.23 :
+# 16 citations, 8 formules d'objets (Yun Tal, Hubris, Bastionbreaker...).
+
+# La vraie formule de Hubris (6697, 16.23) : 15 d'AD, x 0,667 a distance.
+HUBRIS = {
+    "BaseADBonus": {
+        "__type": "{e9a3c91d}",
+        "mFormulaParts": [
+            {"__type": "NamedDataValueCalculationPart", "mDataValue": "{6c8d1758}"}
+        ],
+        "mRangedMultiplier": {
+            "__type": "NamedDataValueCalculationPart",
+            "mDataValue": "{4270a530}",
+        },
+    }
+}
+HUBRIS_VALEURS = {"BaseADBonusMelee": [15.0], "BaseADRangedMult": [0.667]}
+
+
+def test_une_valeur_citee_par_son_empreinte_en_melee():
+    stats = {**STATS, "is_ranged": False}
+    assert evaluate_formula("BaseADBonus", HUBRIS, HUBRIS_VALEURS, 1, stats) == 15.0
+
+
+def test_une_valeur_citee_par_son_empreinte_a_distance():
+    stats = {**STATS, "is_ranged": True}
+    valeur = evaluate_formula("BaseADBonus", HUBRIS, HUBRIS_VALEURS, 1, stats)
+    assert valeur == pytest.approx(15 * 0.667)
+
+
+def test_une_empreinte_qui_ne_correspond_a_aucune_valeur_est_une_erreur():
+    valeurs = {"BaseADBonusMelee": [15.0]}  # le multiplicateur manque
+    stats = {**STATS, "is_ranged": True}
+    with pytest.raises(ValueError, match=r"absente : \{4270a530\}"):
+        evaluate_formula("BaseADBonus", HUBRIS, valeurs, 1, stats)
+
+
+@pytest.mark.parametrize(
+    ("nom", "empreinte"),
+    [
+        # Deux paires deja connues du projet (collecte des objets, fiche des
+        # champions) : la meme empreinte que ingestion/item_stats._empreinte.
+        ("shieldsplit", "{d02ea590}"),
+        ("mrperlevel", "{01262a25}"),
+        ("BaseADBonusMelee", "{6c8d1758}"),
+    ],
+)
+def test_l_empreinte_est_celle_du_jeu(nom, empreinte):
+    assert _empreinte(nom) == empreinte

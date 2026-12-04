@@ -89,6 +89,24 @@ def _calcul(noeud, formules, valeurs, rang, stats, niveau, cumuls):
         # = SingleFireDamage x RepeatDamageMod).
         reprise = formules[noeud["mModifiedGameCalculation"]]
         return sous(reprise) * sous(noeud["mMultiplier"])
+    if type_ == "{e9a3c91d}":
+        # Nom de classe chiffre (objets, 65 morceaux au 16.23) : une somme,
+        # comme GameCalculation, multipliee par mRangedMultiplier SEULEMENT si
+        # le champion attaque a distance. Sens tire du nom du champ et des
+        # valeurs qu'il cite (2520 : AbilityDamageRangeMod 0,5 ;
+        # RangeModifier 0,8) ; pas encore mesure sur de vrais coups.
+        a_distance = _a_distance(stats)  # d'abord : l'erreur nomme la cause
+        total = sum(sous(m) for m in noeud.get("mFormulaParts", []))
+        return total * sous(noeud["mRangedMultiplier"]) if a_distance else total
+    if type_ == "GameCalculationConditional":
+        # Un choix entre deux formules du meme objet (Ravenous Hydra : 2 a
+        # distance, 1 en melee). Seule la condition "a distance" est geree.
+        condition = noeud["mConditionalCalculationRequirements"]["__type"]
+        if condition != "IsRangedCastRequirement":
+            raise ValueError(f"condition pas encore geree : {condition}")
+        if _a_distance(stats):
+            return sous(formules[noeud["mConditionalGameCalculation"]])
+        return sous(formules[noeud["mDefaultGameCalculation"]])
     if type_ == "NamedDataValueCalculationPart":
         return _valeur(noeud["mDataValue"], valeurs, rang)
     if type_ == "NumberCalculationPart":
@@ -153,6 +171,14 @@ def _cumuls(noeud: dict, cumuls: dict | None) -> float:
     return cumuls[nom]
 
 
+def _a_distance(stats: dict) -> bool:
+    """Le champion attaque-t-il a distance ? Absent : une erreur, jamais un
+    choix au hasard (un objet peut valoir le double en melee)."""
+    if stats.get("is_ranged") is None:
+        raise ValueError("melee ou distance requis (stats['is_ranged'])")
+    return stats["is_ranged"]
+
+
 def _niveau(niveau: int | None) -> int:
     if niveau is None:
         raise ValueError("niveau du champion requis pour un morceau par niveau")
@@ -202,6 +228,17 @@ def _paliers(noeud: dict, niveau: int) -> float:
     return valeur
 
 
+def _empreinte(nom: str) -> str:
+    """L'empreinte d'un nom, comme le jeu quand il le chiffre : FNV-1a 32 bits
+    du nom en minuscules, en hexadecimal entre accolades ("shieldsplit" ->
+    {d02ea590}). La meme que ingestion/item_stats._empreinte, recopiee : le
+    simulateur ne depend pas de la collecte (ni de BigQuery)."""
+    valeur = 0x811C9DC5
+    for octet in nom.lower().encode("utf-8"):
+        valeur = ((valeur ^ octet) * 0x01000193) & 0xFFFFFFFF
+    return f"{{{valeur:08x}}}"
+
+
 def _valeur(nom: str, valeurs: dict, rang: int) -> float:
     """La valeur par rang `nom`, au rang voulu (rang 1 = premier element).
 
@@ -212,7 +249,13 @@ def _valeur(nom: str, valeurs: dict, rang: int) -> float:
     erreur, jamais un choix au hasard."""
     if nom in valeurs:
         return valeurs[nom][rang - 1]
-    memes = [cle for cle in valeurs if cle.lower() == nom.lower()]
+    # Le meme nom sans la casse, ou cite sous son empreinte ("{6c8d1758}" =
+    # BaseADBonusMelee, Hubris) : le fichier du jeu fait les deux.
+    memes = [
+        cle
+        for cle in valeurs
+        if cle.lower() == nom.lower() or _empreinte(cle) == nom.lower()
+    ]
     if len(memes) > 1:
         raise ValueError(f"valeur par rang ambigue : {nom} ({memes})")
     if not memes:
@@ -220,10 +263,27 @@ def _valeur(nom: str, valeurs: dict, rang: int) -> float:
     return valeurs[memes[0]][rang - 1]
 
 
+# Formule de stat 1 = la BASE (03/12/2026) : ce qui vient du champion et de ses
+# niveaux, sans les objets. Lames de sort des objets (16.23) : Sheen 1,0,
+# Trinity 2,0 ; le wiki ecrit "100% base AD" et "200% base AD". La base = la
+# totale moins le bonus. Seulement pour les stats qui ont les deux.
+# Volontairement PAS dans la seed stat_codes : elle relie une stat a un objet
+# qui la donne, et la base ne s'achete pas.
+STATS_DE_BASE = {
+    2: ("ad", "ad_bonus"),
+    12: ("hp", "hp_bonus"),
+    1: ("armor", "armor_bonus"),
+    6: ("mr", "mr_bonus"),
+}
+
+
 def _stat(noeud: dict, stats: dict) -> float:
     """La stat que demande un morceau "par stat". Le fichier omet les codes par
     defaut : code absent = 0 (AP), formule absente = 0 (totale)."""
     code = (noeud.get("mStat", 0), noeud.get("mStatFormula", 0))
+    if code[1] == 1 and code[0] in STATS_DE_BASE:
+        totale, bonus = STATS_DE_BASE[code[0]]
+        return stats[totale] - stats[bonus]
     if code not in STATS_DES_CODES:
         raise ValueError(f"code de stat pas encore decode : {code}")
     return stats[STATS_DES_CODES[code]]

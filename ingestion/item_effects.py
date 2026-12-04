@@ -142,8 +142,10 @@ def flatten_item_formulas(
     l'empreinte FNV-1a de "shieldsplit", le nom que lui donne l'infobulle.
     Chaque objet a son annuaire (empreinte -> nom) : les noms de son infobulle
     (si textes est donne), de ses formules et de ses valeurs. Un code retrouve
-    est remplace partout (nom de formule, valeur citee, formule citee) ; un
-    code inconnu reste tel quel partout, et les liens tiennent. Mesure du
+    est remplace dans le nom de la formule et dans les morceaux (valeur
+    citee, formule citee) ; PAS dans le texte JSON de la formule, garde tel
+    que le fichier l'ecrit (le simulateur retrouve les noms lui-meme :
+    sorts._valeur, 03/12/2026). Un code inconnu reste tel quel. Mesure du
     30/11 (16.23) : 72 valeurs citees codees, 72 retrouvees ; 214 noms de
     formules codes, dont beaucoup de calculs internes qu'aucune infobulle ne
     cite (restent codes).
